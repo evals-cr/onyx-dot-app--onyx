@@ -1,9 +1,9 @@
 # Craft External Apps and Egress Proxy
 
-> The egress proxy that every outbound request from a Craft sandbox goes
-> through, and the external apps it gates. A request to a connected app or MCP
-> server gets an action policy check, an approval wait for Ask actions, and the
-> real credential; other public traffic goes out with no policy check.
+> The egress proxy that every outbound request from a sandbox goes through, and
+> the external apps it gates. A request to a connected app or MCP server gets an
+> action policy check, an approval wait for Ask actions, and the real
+> credential; other public traffic goes out with no policy check.
 
 **Verified against:** `73e0ae3c31` (2026-10-28)
 **Edition:** CE
@@ -64,8 +64,8 @@ This component owns:
 - approval rows and the approval decision routes.
 
 Neighbours:
-- [[craft-admin]]: the admin routes and pages that write app configuration and
-  workspace policies.
+- [[plugins]]: the admin pages that write app configuration and workspace
+  policies.
 - [[craft-sandboxes]]: the in-sandbox lockdown that forces all traffic to this
   proxy, the CA trust install, the Craft PAT, and the rule that general
   internet egress is intentional.
@@ -74,8 +74,6 @@ Neighbours:
   Chat applies the same MCP tool policies through its own gate and approval
   rows ([[mcp-and-custom-tools]]). Chat applies the same integration action
   policies to MCP and OpenAPI actions ([[plugins]]).
-- [[craft-streaming]]: how an approval or connect card reaches the live
-  stream.
 - [[craft-scheduled-tasks]]: task enablement and task choices, which this
   component reads.
 
@@ -128,7 +126,7 @@ Required ones kept. These can include a linked integration that the user
 turned off. A chat on a custom agent that the user can no longer access
 (`onyx/db/persona.py:user_can_access_persona`) reads no integrations, and the
 default agent's integrations do not take their place. `UsableIntegrations` also caches, for 30 seconds per tenant, one
-`IntegrationMatchTarget` (`backend/onyx/egress/mcp_matching.py`) for each
+`IntegrationMatchTarget` (`sandbox_proxy/resolvers/mcp_matching.py`) for each
 enabled integration: the MCP server URL, the OpenAPI base URL or the app URL
 patterns. `load_match_targets` reads them with one query for each kind table.
 `may_match` keeps the targets on the request host or URL, so a request to an
@@ -148,10 +146,10 @@ app matches the same way under its endpoint URL
 (`integrations/kinds/api.py:ApiKindHandler._match_graphql`): each root field
 in the body maps to `query.<field>` or `mutation.<field>`, and a body with no
 root field, or with one that is no action, adds `unspecified`. An MCP server attributes by host and path
-prefix (`backend/onyx/egress/mcp_matching.py:match_request`) and returns
+prefix (`sandbox_proxy/resolvers/mcp_matching.py:match_request`) and returns
 the prefix length in `RequestMatch`; the evaluator picks the longest prefix
 across servers, and a tie matches nothing. The kind then parses the JSON-RPC
-body (`backend/onyx/egress/mcp_jsonrpc.py:classify_mcp_request`). Protocol messages
+body (`sandbox_proxy/mcp_jsonrpc.py:classify_mcp_request`). Protocol messages
 need a session and task access but no approval. `tools/call` gives one action
 per tool. Its default is the default of the `integration_action` row. Grants,
 policies and approvals key off `GatedTarget.integration_id`, never a display
@@ -187,39 +185,17 @@ strictest first, and `governing_action` decides the verdict.
 for an "approve for session" grant. Otherwise `_persist_approval_row` commits, off the event loop, a
 pending `ActionApproval`, announces it in Redis
 (`backend/onyx/egress/approval_cache.py:announce_approval`), and `_await_decision`
-blocks on a wake key for `SANDBOX_APPROVAL_WAIT_TIMEOUT_SECONDS`. The decision
-route writes through `backend/onyx/db/action_approval.py:try_record_decision` and pushes
+blocks on a wake key for `SANDBOX_APPROVAL_WAIT_TIMEOUT_SECONDS`. The chat
+command decision route (`backend/onyx/server/query_and_chat/command_approvals.py`)
+writes through `backend/onyx/db/action_approval.py:try_record_decision` and pushes
 the wake key. On timeout the gate claims `EXPIRED`, or reads the decision that
-won the race (`_claim_expired_or_read_winner`). "Approve for session" in
-`backend/onyx/server/features/build/approvals/api.py:submit_decision` also approves the session's other pending
-rows that the grant covers, and caches the grant
-(`approval_cache.hydrate_session_grants`). The approval routes treat rows older
-than the wait timeout as orphaned. After approval, `_recheck_approval`
+won the race (`_claim_expired_or_read_winner`). The Craft route that wrote
+"approve for session" grants was removed; the gate still reads stored grants
+(`approval_cache.hydrate_session_grants`). After approval, `_recheck_approval`
 evaluates the request again and checks live policy and run context before it
 forwards. On SIGTERM, `sandbox_proxy/server.py:_install_signal_handlers` marks
 the proxy not ready and runs `GateAddon.drain_inflight`, which claims
 `EXPIRED` (or reads the winner) for each parked approval and wakes it.
-
-**Connect-app requests.** The agent's `connect_app` tool is a no-op whose
-opencode permission ask pauses the turn. The turn consumer announces the
-request and stashes the context to answer it in the cache
-(`server/features/build/connect_app.py`).
-`backend/onyx/server/features/build/external_apps/api.py:resolve_connect_app_request` answers the
-permission on the sandbox: allow for connected, reject for declined.
-
-**Craft catalog.** Craft uses the integrations that are on for the user
-(`integrations/craft.py:list_turned_on_integrations`).
-`server/features/build/sandbox/util/mcp_config.py:resolve_craft_mcp_servers`
-writes the MCP integrations whose `integration_status` is connected (or that
-have no sign-in) into the opencode config, with each Blocked action as a
-disabled tool. The web reads
-the Craft apps and MCP servers from the member list (`GET /integrations`,
-`web/src/lib/integrations/craft.ts`), and
-`integrations/craft.py:list_connectable_apps` lists the external apps the user
-can still connect. No code reads `mcp_server.available_in_craft`. An
-integration change reloads running Craft sessions through
-`backend/onyx/integrations/service.py:reload_craft_sessions`. It restamps
-`mcp_config_hash` and pushes the skill files of the affected users.
 
 **Credentials.** The sandbox holds only the placeholder
 `server/features/build/configs.py:SANDBOX_PROXY_INJECTED_PLACEHOLDER`. The
@@ -265,7 +241,7 @@ credentials through `OAuthExternalAppProvider.resolve_oauth_flow`.
    identity boundary; the session tag is not.** The signed path exists only with
    `SANDBOX_RUNTIME=firecracker` or `auto`; with the default `pod` the proxy ignores
    `Bearer` headers. Firecracker VMs share the host relay's IP, so the relay
-   stamps an EdDSA token per connection (`backend/onyx/egress/signed_identity.py`).
+   stamps an EdDSA token per connection (`sandbox_proxy/sandbox_identity/signed.py`).
    The proxy holds node public keys only and checks the cache placement record
    (`microvm/registry.py`; no schema change).
    A bad token is a 403, never an IP fallback; a signed plain-HTTP connection
@@ -323,8 +299,7 @@ credentials through `OAuthExternalAppProvider.resolve_oauth_flow`.
    session-granted on an external app.** Personal or task choices cannot make
    an off-catalog request run unattended.
    `sandbox_proxy/addons/gate.py:GateAddon._session_grant` returns false for
-   it, and `backend/onyx/server/features/build/approvals/api.py:ApprovalView.can_approve_for_session` refuses
-   "approve for session" by the same `always_asks` check. The rule covers
+   it by the `always_asks` check. The rule covers
    only API apps: an MCP tool named `unspecified` follows the normal
    approval rules.
    The admin Actions tab (`web/src/sections/integrations/IntegrationActionsTab.tsx`)
@@ -370,7 +345,7 @@ credentials through `OAuthExternalAppProvider.resolve_oauth_flow`.
 13. `chat-command-approvals` **A chat command's Ask waits only on a call that
     shows its card.** The `exec_command` or `write_stdin` call that waits on a
     command marks it in the foreground
-    (`backend/onyx/egress/approval_cache.py:mark_command_foreground`, renewed each
+    (`sandbox_proxy/approval_cache.py:mark_command_foreground`, renewed each
     second, 60 s TTL) through
     `tools/tool_implementations/sandbox/command_approvals.py:CommandApprovals`,
     which the harness calls before the start or the write
@@ -414,7 +389,7 @@ credentials through `OAuthExternalAppProvider.resolve_oauth_flow`.
     and never covers an action that always asks. The harness drops the
     command's grants when a call sees the command end
     (`server/features/build/sandbox/daemon_harness.py:_end_exec_session`,
-    `backend/onyx/egress/approval_cache.py:drop_command_grants`), so a process that the command left
+    `sandbox_proxy/approval_cache.py:drop_command_grants`), so a process that the command left
     running gets none; the 4 h TTL (the VM command deadline) covers an end
     that no call reads. The drop first sets an `ended` mark with the grant TTL,
     and a grant save checks it after its write and removes the grant, so a
@@ -472,14 +447,8 @@ credentials through `OAuthExternalAppProvider.resolve_oauth_flow`.
 
 - [[craft-sandboxes]]: the lockdown and CA trust that make this proxy the only
   way out, and the Craft PAT that `OnyxPatResolver` injects.
-- [[craft-admin]]: writes app configuration and workspace policies.
 - [[mcp-and-custom-tools]]: MCP server data, access lists and credentials
   (`resolve_mcp_credentials`).
-- [[craft-sessions]]: `BuildSession`, the unit an approval belongs to.
-- [[craft-streaming]]: surfaces approval and connect cards on the live stream.
-  Only `connect_app` permission asks reach the user
-  ([[craft-streaming#only-connect-app-asks-reach-user]]), so a new consent
-  flow must go through this gate.
 - [[craft-scheduled-tasks]]: task enablement and task choices.
 - [[skills]]: skill files pushed after connect, disconnect and admin changes.
 - [[notifications]]: the approval-requested notification
@@ -545,5 +514,3 @@ credentials through `OAuthExternalAppProvider.resolve_oauth_flow`.
   `backend/tests/unit/sandbox_proxy/test_command_grants.py` and
   `backend/tests/external_dependency_unit/sandbox_proxy/test_chat_command_approvals.py`.
   Only a Firecracker VM proves the proxy URL user through the host relay.
-- End to end with a real sandbox and proxy:
-  `backend/tests/integration/tests/craft/docker_e2e/`.

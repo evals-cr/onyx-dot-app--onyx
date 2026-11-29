@@ -37,7 +37,6 @@ import type { PlaygroundRestrictedFeature } from "@/lib/playground/types";
 import useFilter from "@/hooks/useFilter";
 import { AccountPopover } from "@/lib/app/components";
 import {
-  BETA_SECTION_IDS,
   buildItems,
   groupBySection,
   type AdminNavSectionId,
@@ -90,7 +89,6 @@ export default function AdminSidebar() {
     queryHistoryEnabled:
       settings?.query_history_type !== "disabled" &&
       !settings?.hide_query_history_from_admin_panel,
-    craftAvailable: settings?.onyx_craft_available ?? false,
   };
 
   const allItems = buildItems(adminCapabilities, flags, settings);
@@ -100,7 +98,6 @@ export default function AdminSidebar() {
 
   const sectionLabels = useMemo<Record<AdminNavSectionId, string>>(
     () => ({
-      craft: t("adminNav.sections.craft.label"),
       agentsAndPlugins: t("adminNav.sections.agentsAndPlugins.label"),
       documentsAndKnowledge: t("adminNav.sections.documentsAndKnowledge.label"),
       channels: t("adminNav.sections.channels.label"),
@@ -112,8 +109,6 @@ export default function AdminSidebar() {
   );
 
   const betaTag: BadgeProps = useBetaTag();
-  const sectionTag = (sectionId: AdminNavSectionId | null) =>
-    sectionId && BETA_SECTION_IDS.has(sectionId) ? betaTag : undefined;
   // A restricted page carries a small lock: the page opens, read-only,
   // under the playground notice. A badge would cover the label.
   const itemTag = (
@@ -172,7 +167,6 @@ export default function AdminSidebar() {
               title={
                 group.sectionId ? sectionLabels[group.sectionId] : undefined
               }
-              tag={sectionTag(group.sectionId)}
             >
               {group.items.map(
                 ({ link, icon, nameId, beta, restrictedFeatureKey }) => (
@@ -218,7 +212,6 @@ export default function AdminSidebar() {
                 title={
                   group.sectionId ? sectionLabels[group.sectionId] : undefined
                 }
-                tag={sectionTag(group.sectionId)}
               >
                 {group.items.map(({ link, icon, nameId, beta }) => (
                   <SidebarTab
@@ -239,10 +232,7 @@ export default function AdminSidebar() {
         {!folded && <SidebarLayouts.Divider />}
         <SidebarTab
           icon={SvgX}
-          {...navigation.linkTo(
-            pathname.startsWith("/admin/craft") ? "/craft/v1" : "/app",
-            { scroll: false }
-          )}
+          {...navigation.linkTo("/app", { scroll: false })}
           variant="sidebar-light"
         >
           {t("adminSidebar.exitAdminPanel.label")}

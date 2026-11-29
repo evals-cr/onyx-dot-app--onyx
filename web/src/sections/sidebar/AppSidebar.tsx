@@ -9,7 +9,6 @@ import {
   useLayoutEffect,
   useRef,
 } from "react";
-import useNotifications from "@/hooks/useNotifications";
 import type { Route } from "next";
 import { useTranslations } from "next-intl";
 import { useSettings } from "@/lib/settings/hooks";
@@ -55,12 +54,7 @@ import { SidebarLayouts, useSidebarState, Section } from "@opal/layouts";
 import BrandedSidebarHeader from "@/sections/sidebar/BrandedSidebarHeader";
 import { Button as OpalButton, Text } from "@opal/components";
 import { cn } from "@opal/utils";
-import { Disabled } from "@opal/core";
-import { usePlans, useTierAtLeast } from "@/lib/tiers/hooks";
-import { BetaTag, PlanTag } from "@/lib/tiers/components";
-import { Tier } from "@/lib/tiers/types";
 import { DRAG_TYPES, LOCAL_STORAGE_KEYS } from "@/lib/sidebar/constants";
-import { PHFeatureFlag, usePHFeatureFlag } from "@/lib/analytics/hooks";
 import {
   shouldShowMoveModal,
   showErrorNotification,
@@ -72,10 +66,8 @@ import { useUser } from "@/providers/UserProvider";
 import { getFirstPermittedAdminRoute } from "@/lib/permissions/utils";
 import { useAppPosition } from "@/lib/navigation/hooks";
 import { useCreateModal } from "@opal/components";
-import { useModalContext } from "@/components/context/ModalContext";
 import {
   SvgClock,
-  SvgDevKit,
   SvgSliders,
   SvgEditBig,
   SvgFolderPlus,
@@ -84,20 +76,10 @@ import {
   SvgSearchMenu,
   SvgSettings,
 } from "@opal/icons";
-import BuildModeIntroBackground from "@/app/craft/components/IntroBackground";
-import BuildModeIntroContent from "@/app/craft/components/IntroContent";
-import { CRAFT_PATH } from "@/app/craft/v1/constants";
 import UnseenMarker from "@/refresh-components/UnseenMarker";
 import type { IconProps } from "@opal/types";
-import {
-  useUnviewedChatScheduledTaskCount,
-  useUnviewedScheduledTaskCount,
-} from "@/lib/scheduledTasks/hooks";
+import { useUnviewedChatScheduledTaskCount } from "@/lib/scheduledTasks/hooks";
 import { SCHEDULED_TASKS_PATH } from "@/lib/scheduledTasks/paths";
-import { track, AnalyticsEvent } from "@/lib/analytics/utils";
-import { motion, AnimatePresence } from "motion/react";
-import { NotificationType } from "@/lib/notifications/types";
-import { dismissNotification } from "@/lib/notifications/api";
 import { AccountPopover } from "@/lib/app/components";
 import ChatSearchCommandMenu from "@/sections/sidebar/ChatSearchCommandMenu";
 import ChatShortcuts, {
@@ -262,12 +244,10 @@ function RecentsSection({
 
 export default function AppSidebar() {
   const t = useTranslations("sidebar");
-  const tCraftUpgrade = useTranslations("craft.upgrade");
   const moveChatErrorMessage = t("appSidebar.moveChatError.message");
   const { folded } = useSidebarState();
   const navigation = useNavigation();
   const combinedSettingsData = useSettings();
-  const { newTenantInfo, invitationInfo } = useModalContext();
   const { resetNewSession } = useChatShortcutActions();
   useTrackChatRuns();
 
@@ -308,78 +288,8 @@ export default function AppSidebar() {
   >(null);
   const moveCustomAgentModal = useCreateModal();
 
-  // Check if Onyx Craft is enabled via settings (backed by PostHog feature flag)
-  // Only explicit true enables the feature; false or undefined = disabled
-  const isOnyxCraftEnabled = combinedSettingsData?.onyx_craft_enabled === true;
-  const isOnyxCraftUpsell =
-    !isOnyxCraftEnabled &&
-    combinedSettingsData?.onyx_craft_requires_upgrade === true;
-  // Gated like a Business admin page: below that tier the tab is disabled.
-  const hasCraftTier = useTierAtLeast(Tier.BUSINESS);
-  const tTasks = useTranslations("craft.tasks");
-  const unviewedTaskCount = useUnviewedScheduledTaskCount(
-    isOnyxCraftEnabled && hasCraftTier
-  );
   const tScheduledTasks = useTranslations("scheduledTasks");
   const unviewedChatTaskCount = useUnviewedChatScheduledTaskCount();
-  const plans = usePlans();
-
-  // Fetch notifications for build mode intro
-  const { notifications, refresh: mutateNotifications } = useNotifications({
-    enabled: isOnyxCraftEnabled,
-  });
-
-  // Find build_mode feature announcement notification (only if Onyx Craft is enabled)
-  const buildModeNotification = isOnyxCraftEnabled
-    ? notifications?.find(
-        (n) =>
-          n.notif_type === NotificationType.FEATURE_ANNOUNCEMENT &&
-          n.additional_data?.feature === "build_mode" &&
-          !n.dismissed
-      )
-    : undefined;
-
-  // State for intro animation overlay
-  const [showIntroAnimation, setShowIntroAnimation] = useState(false);
-  // Track if auto-trigger has fired (prevents race condition during dismiss)
-  const hasAutoTriggeredRef = useRef(false);
-
-  // Auto-show intro once when there's an undismissed notification
-  // Don't show if tenant/invitation modal is open (e.g., "join existing team" modal)
-  // Gated by PostHog feature flag: if `craft-animation-disabled` is true (or
-  // PostHog is unavailable), skip the auto-show entirely.
-  const isCraftAnimationDisabled = usePHFeatureFlag(
-    PHFeatureFlag.CRAFT_ANIMATION_DISABLED
-  );
-  const hasTenantModal = !!(newTenantInfo || invitationInfo);
-  useEffect(() => {
-    if (
-      isOnyxCraftEnabled &&
-      buildModeNotification &&
-      !hasAutoTriggeredRef.current &&
-      !hasTenantModal &&
-      !isCraftAnimationDisabled
-    ) {
-      hasAutoTriggeredRef.current = true;
-      setShowIntroAnimation(true);
-    }
-  }, [
-    buildModeNotification,
-    isOnyxCraftEnabled,
-    hasTenantModal,
-    isCraftAnimationDisabled,
-  ]);
-
-  // Dismiss the build mode notification
-  const dismissBuildModeNotification = useCallback(async () => {
-    if (!buildModeNotification) return;
-    try {
-      await dismissNotification(buildModeNotification.id);
-      mutateNotifications();
-    } catch (error) {
-      console.error("Error dismissing notification:", error);
-    }
-  }, [buildModeNotification, mutateNotifications]);
 
   const [visibleAgents, currentAgentIsPinned] = useMemo(
     () => buildVisibleAgents(pinnedAgents, activeAgent),
@@ -552,9 +462,8 @@ export default function AppSidebar() {
     ]
   );
 
-  const { hasAdminAccess, adminCapabilities, isAdmin } = useUser();
+  const { hasAdminAccess, adminCapabilities } = useUser();
   const activeSidebarTab = useAppPosition();
-  const craftLink = navigation.linkTo(CRAFT_PATH, { scroll: false });
   const createProjectModal = useCreateModal();
 
   const moreAgentsButton = (
@@ -588,10 +497,6 @@ export default function AppSidebar() {
       {t("appSidebar.newProject.label")}
     </SidebarTab>
   );
-
-  const handleShowBuildIntro = useCallback(() => {
-    setShowIntroAnimation(true);
-  }, []);
 
   return (
     <>
@@ -630,32 +535,6 @@ export default function AppSidebar() {
         />
       </moveCustomAgentModal.Provider>
 
-      {/* Intro animation overlay */}
-      <AnimatePresence>
-        {showIntroAnimation && (
-          <motion.div
-            className="fixed inset-0 z-9999"
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            transition={{ duration: 0.5 }}
-          >
-            <BuildModeIntroBackground />
-            <BuildModeIntroContent
-              onClose={() => {
-                setShowIntroAnimation(false);
-                dismissBuildModeNotification();
-              }}
-              onTryBuildMode={() => {
-                setShowIntroAnimation(false);
-                dismissBuildModeNotification();
-                navigation.go(CRAFT_PATH);
-              }}
-            />
-          </motion.div>
-        )}
-      </AnimatePresence>
-
       <SidebarLayouts.Root foldable>
         <BrandedSidebarHeader>
           <div data-testid="AppSidebar/new-session">
@@ -679,51 +558,6 @@ export default function AppSidebar() {
               </SidebarTab>
             )}
           />
-          {(isOnyxCraftEnabled || isOnyxCraftUpsell) && (
-            <div data-testid="AppSidebar/build">
-              <Disabled
-                disabled={!hasCraftTier}
-                // Only admins can open billing, so others are told to ask one.
-                tooltip={
-                  isAdmin
-                    ? plans[Tier.BUSINESS].tooltip
-                    : tCraftUpgrade("userDescription")
-                }
-              >
-                <SidebarTab
-                  icon={SvgDevKit}
-                  href={hasCraftTier ? craftLink.href : undefined}
-                  onClick={
-                    hasCraftTier
-                      ? (event) => {
-                          track(AnalyticsEvent.CLICKED_CRAFT_IN_SIDEBAR);
-                          craftLink.onClick(event);
-                        }
-                      : undefined
-                  }
-                  rightChildren={
-                    isOnyxCraftUpsell ? (
-                      <PlanTag plan={Tier.BUSINESS} />
-                    ) : (
-                      <Section
-                        flexDirection="row"
-                        gap={1.5}
-                        width="fit"
-                        height="fit"
-                      >
-                        {unviewedTaskCount > 0 && (
-                          <UnseenMarker label={tTasks("unviewedResults")} />
-                        )}
-                        <BetaTag />
-                      </Section>
-                    )
-                  }
-                >
-                  {t("appSidebar.craft.label")}
-                </SidebarTab>
-              </Disabled>
-            </div>
-          )}
           <div data-testid="AppSidebar/scheduled-tasks">
             <SidebarTab
               icon={
@@ -841,11 +675,7 @@ export default function AppSidebar() {
                 {t("appSidebar.adminPanel.label")}
               </SidebarTab>
             )}
-            <AccountPopover
-              onShowBuildIntro={
-                isOnyxCraftEnabled ? handleShowBuildIntro : undefined
-              }
-            />
+            <AccountPopover />
           </div>
         </SidebarLayouts.Footer>
       </SidebarLayouts.Root>

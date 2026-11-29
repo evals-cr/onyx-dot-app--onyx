@@ -795,7 +795,7 @@ class _SessionGrantCache:
 
 
 @pytest.mark.asyncio
-async def test_session_grant_skips_park_without_notification(
+async def test_session_grant_skips_park(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     user_id = uuid4()
@@ -809,8 +809,6 @@ async def test_session_grant_skips_park_without_notification(
     )
     spy = _spy_pipeline(addon, monkeypatch)
     inserted = _spy_approval_insert(monkeypatch)
-    notified: list[dict[str, Any]] = []
-    monkeypatch.setattr(gate, "create_notification", lambda **kw: notified.append(kw))
     flow = make_flow(proxy_auth=_basic_auth(_TAG_UUID))
 
     await addon.request(flow)
@@ -822,7 +820,6 @@ async def test_session_grant_skips_park_without_notification(
     assert len(inserted) == 1
     assert inserted[0]["decision"] == ApprovalDecision.APPROVED
     assert inserted[0]["decided_via"] == ApprovalDecidedVia.SESSION_GRANT
-    assert notified == []
     assert cache.get_calls
     assert cache.expire_calls
 
@@ -2709,8 +2706,6 @@ def test_a_command_row_names_the_request_and_is_announced_to_the_call(
 ) -> None:
     addon, cache = _command_gate(monkeypatch)
     inserted = _spy_approval_insert(monkeypatch)
-    notified: list[dict[str, Any]] = []
-    monkeypatch.setattr(gate, "create_notification", lambda **kw: notified.append(kw))
     ctx = _ctx(session_id=UUID(_TAG_UUID)).model_copy(
         update={"chat_command_id": _COMMAND}
     )
@@ -2730,7 +2725,6 @@ def test_a_command_row_names_the_request_and_is_announced_to_the_call(
         "body": {"text": "hi"},
     }
     assert cache.pushed == [(approval_cache.announce_key(_COMMAND), str(approval_id))]
-    assert notified == []
 
 
 def test_a_failed_announce_still_returns_the_committed_row(
