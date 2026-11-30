@@ -1220,6 +1220,7 @@ class UsageType(str, PyEnum):
     IMAGE_GENERATIONS = "image_generations"
     MESSAGES = "messages"
     DEEP_RESEARCH_RUNS = "deep_research_runs"
+    CONNECTORS = "connectors"
 
 
 class WindowAnchor(str, PyEnum):
