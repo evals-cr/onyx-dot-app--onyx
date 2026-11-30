@@ -14499,7 +14499,8 @@
         "connectorsTooltip": "O limite de conectores do playground foi atingido. Remova um ou fale com vendas.",
         "title": "Limites do playground",
         "connectors": "Conectores: {used} de {limit} configurados. O seu próprio Onyx não tem este limite. [Falar com vendas]({salesUrl})",
-        "connectorsReached": "A sua equipa atingiu o limite do playground de {limit} conectores. Remova um ou [fale com vendas]({salesUrl}) para o aumentar."
+        "connectorsReached": "A sua equipa atingiu o limite do playground de {limit} conectores. Remova um ou [fale com vendas]({salesUrl}) para o aumentar.",
+        "crawlPages": "No playground, os rastreamentos web indexam até {limit} páginas por conector. O seu próprio Onyx não tem este limite."
       },
       "restricted": {
         "enterprise": {

@@ -6,9 +6,15 @@ from pydantic import BaseModel, ConfigDict, field_validator
 from onyx.configs.app_configs import INDEX_BATCH_SIZE
 from onyx.connectors.connector_config import ConnectorConfig
 from onyx.connectors.field_policy import FieldClass, FieldPolicy, ScopeOpaque
+from shared_configs.configs import IS_PLAYGROUND, PLAYGROUND_CRAWL_PAGES_PER_CONNECTOR
 
 _OPAQUE_SCOPE = FieldPolicy(FieldClass.SCOPE, scope=ScopeOpaque())
 _BEHAVIOR = FieldPolicy(FieldClass.BEHAVIOR)
+
+# Pages one crawl indexes at most. None: no cap.
+CRAWL_PAGE_CAP: int | None = (
+    PLAYGROUND_CRAWL_PAGES_PER_CONNECTOR if IS_PLAYGROUND else None
+)
 
 
 class WEB_CONNECTOR_VALID_SETTINGS(str, Enum):

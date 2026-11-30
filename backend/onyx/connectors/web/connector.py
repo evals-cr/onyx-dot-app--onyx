@@ -29,6 +29,7 @@ from onyx.connectors.interfaces import (
 )
 from onyx.connectors.models import Document, HierarchyNode, SlimDocument, TextSection
 from onyx.connectors.web.config import (
+    CRAWL_PAGE_CAP,
     UPLOAD_MODE_REMOVED_MESSAGE,
     WEB_CONNECTOR_VALID_SETTINGS,
     UrlRewriteRule,
@@ -110,6 +111,13 @@ class ScrapeSessionContext:
         self.playwright: Playwright | None = None
         self.playwright_context: BrowserContext | None = None
         self.authorization_header: str | None = None
+
+    def queue_links(self, links: set[str]) -> None:
+        """Adds the links not yet visited to the pages to visit, in sorted
+        order, so a capped crawl indexes the same pages every run."""
+        for link in sorted(links):
+            if link not in self.visited_links:
+                self.to_visit.append(link)
 
     def initialize(self) -> None:
         self.stop()
@@ -607,12 +615,9 @@ class WebConnector(LoadConnector, SlimConnector):
             soup = BeautifulSoup(content, "html.parser")
 
             if self.recursive:
-                internal_links = get_internal_links(
-                    session_ctx.base_url, initial_url, soup
+                session_ctx.queue_links(
+                    get_internal_links(session_ctx.base_url, initial_url, soup)
                 )
-                for link in internal_links:
-                    if link not in session_ctx.visited_links:
-                        session_ctx.to_visit.append(link)
 
             if page_response and str(page_response.status)[0] in ("4", "5"):
                 session_ctx.last_error = f"Skipped indexing {initial_url} due to HTTP {page_response.status} response"
@@ -685,6 +690,8 @@ class WebConnector(LoadConnector, SlimConnector):
 
         When slim=True, yields SlimDocument objects (URL id only, no content).
         Playwright is used in all modes — slim skips content extraction only.
+        With CRAWL_PAGE_CAP set, the crawl stops once that many pages are
+        emitted; the slim path stops at the same pages.
         """
 
         if not self.to_visit_list:
@@ -701,6 +708,15 @@ class WebConnector(LoadConnector, SlimConnector):
         batch: list[Document | SlimDocument | HierarchyNode] = []
 
         while session_ctx.to_visit:
+            if (
+                CRAWL_PAGE_CAP is not None
+                and len(session_ctx.emitted_doc_ids) >= CRAWL_PAGE_CAP
+            ):
+                logger.info(
+                    "Stopping the crawl at the playground's limit of %s pages",
+                    CRAWL_PAGE_CAP,
+                )
+                break
             initial_url = session_ctx.to_visit.pop()
             if initial_url in session_ctx.visited_links:
                 continue

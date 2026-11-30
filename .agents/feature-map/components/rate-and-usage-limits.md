@@ -32,7 +32,9 @@ limits are CE.
   the connectors list and the add-connector form carry a "Playground limits"
   notice with what is used of the 5 connectors and a "Talk to sales" link. At
   the cap the notice turns to a warning and the create button is disabled; the
-  server refuses a sixth either way, with a sentence that names the cap.
+  server refuses a sixth either way, with a sentence that names the cap. The
+  web connector's form adds that a crawl indexes up to 200 pages; the crawl
+  stops there and the run completes with those pages.
 - **A playground user** may send 100 messages and start 3 deep research runs
   in the trial, over all their chats and whichever way they send them. The 101st is refused: sent directly
   it is not saved; queued behind a running answer, it is saved and the
@@ -249,6 +251,17 @@ is no longer read or written ([TECH-DEBT](../TECH-DEBT.md)).
   `GET /manage/admin/playground-caps` returns each cap with
   what is used (`playground_cap`, overrides included) for the admin pages;
   empty off the playground.
+- **Crawl page cap.** On the playground one web connector indexes at most
+  `PLAYGROUND_CRAWL_PAGES_PER_CONNECTOR` (200) pages in a crawl. The cap is
+  the constant `backend/onyx/connectors/web/config.py:CRAWL_PAGE_CAP` (None
+  off the playground), not a usage type: no counter row, no tenant override,
+  no 429. `backend/onyx/connectors/web/connector.py:WebConnector.load_from_state`
+  stops fetching once that many documents are emitted, in the index run and
+  in the slim run that pruning uses, so pruning compares the same pages. A
+  page's links join the queue in sorted order
+  (`ScrapeSessionContext.queue_links`), so every run indexes the same pages.
+  The caps endpoint returns it as `crawl_pages`; the add-connector form shows
+  it for the web source only (`PlaygroundCapsNotice`, `source` prop).
 - **Refusals.** Every refusal is one `OnyxError` `RATE_LIMITED` from
   `check_usage_and_raise`. Its body carries `detail`, the sentence written
   once in `_refusal_detail` for all surfaces (chat, Craft, the failed connector
@@ -446,6 +459,13 @@ rejected signup attempt still counts.
   should see the tool make several images at once, the extra messages and
   images cost cents, and serialising a user's turns or reserving allowance
   first is not wanted.
+- **The crawl page cap is a constant in the connector, not a usage type.** It
+  bounds one connector's crawl, not a tenant total, so there is no count to
+  keep and no override to look up. The connector stops fetching instead of the
+  indexing pipeline refusing pages: the run completes with the pages the form
+  announced, and pruning, which runs the same crawl, sees the same pages.
+  Turning off the recursive mode or limiting the depth were set aside: a
+  sitemap lists pages without a bound, and depth does not bound pages either.
 - **Only EE can create a budget.** The admin router lives in the EE server code
   and mounts only in the EE app. CE enforcement can read a GLOBAL budget, but CE
   has no supported way to create one. The Community downgrade deletes every

@@ -146,10 +146,12 @@ def test_the_caps_endpoint_reports_what_is_used() -> None:
     with (
         patch.object(connector_server, "playground_cap", return_value=5),
         patch.object(connector_server, "count_connectors", return_value=2),
+        patch.object(connector_server, "CRAWL_PAGE_CAP", 200),
     ):
         caps = connector_server.get_playground_caps(MagicMock(), MagicMock())
     assert caps.connectors is not None
     assert (caps.connectors.used, caps.connectors.limit) == (2, 5)
+    assert caps.crawl_pages == 200
 
 
 def test_the_caps_endpoint_is_empty_off_the_playground() -> None:

@@ -195,3 +195,5 @@ class PlaygroundCaps(BaseModel):
     are hit. Every field is None off the playground."""
 
     connectors: CapUsage | None = None
+    # Pages one web connector indexes in a crawl.
+    crawl_pages: int | None = None

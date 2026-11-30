@@ -81,6 +81,7 @@ from onyx.connectors.google_utils.shared_constants import (
     GoogleOAuthAuthenticationMethod,
 )
 from onyx.connectors.pairing_access import validate_pairing_access
+from onyx.connectors.web.config import CRAWL_PAGE_CAP
 from onyx.db.connector import (
     create_connector,
     delete_connector,
@@ -1653,7 +1654,8 @@ def get_playground_caps(
     if limit is None:
         return PlaygroundCaps()
     return PlaygroundCaps(
-        connectors=CapUsage(used=count_connectors(db_session), limit=limit)
+        connectors=CapUsage(used=count_connectors(db_session), limit=limit),
+        crawl_pages=CRAWL_PAGE_CAP,
     )
 
 

@@ -1,4 +1,5 @@
 import { render, screen } from "@tests/setup/test-utils";
+import { ValidSources } from "@/lib/connectors/types/source";
 import PlaygroundCapsNotice from "@/lib/playground/PlaygroundCapsNotice";
 
 // The notice renders as Opal markdown. Under Jest, react-markdown's default
@@ -29,6 +30,30 @@ describe("playground caps notice", () => {
     expect(
       screen.getByText(/reached the playground's limit of 5 connectors/)
     ).toBeInTheDocument();
+  });
+
+  test("adds the crawl page cap on the web connector form", () => {
+    render(
+      <PlaygroundCapsNotice
+        caps={{ connectors: { used: 2, limit: 5 }, crawl_pages: 200 }}
+        source={ValidSources.Web}
+      />
+    );
+    expect(
+      screen.getByText(
+        /web crawls index up to 200 pages per connector. Your own Onyx has no such limit/
+      )
+    ).toBeInTheDocument();
+  });
+
+  test("leaves the crawl page cap off other sources", () => {
+    render(
+      <PlaygroundCapsNotice
+        caps={{ connectors: { used: 2, limit: 5 }, crawl_pages: 200 }}
+        source={ValidSources.Slack}
+      />
+    );
+    expect(screen.queryByText(/200 pages/)).not.toBeInTheDocument();
   });
 
   test("renders nothing off the playground", () => {
